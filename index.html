@@ -1,0 +1,236 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>AI Smart Automation</title>
+
+<!-- Teachable Machine Libraries -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+<style>
+body {
+  background: #101827;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  padding: 20px;
+}
+
+h1 {
+  color: #00e5ff;
+}
+
+button {
+  background: #00c8ff;
+  color: black;
+  border: none;
+  padding: 15px 30px;
+  border-radius: 10px;
+  font-size: 18px;
+  margin: 15px;
+}
+
+canvas {
+  width: 280px;
+  max-width: 100%;
+  border: 3px solid #00e5ff;
+  border-radius: 15px;
+  margin-top: 20px;
+}
+
+.box {
+  background: #263449;
+  padding: 15px;
+  margin: 15px auto;
+  border-radius: 12px;
+  max-width: 320px;
+}
+
+#prediction {
+  color: #00ff88;
+  font-size: 25px;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<h1>AI SMART AUTOMATION</h1>
+
+<p>Motor and Hand Recognition</p>
+
+<button onclick="startAI()">START CAMERA</button>
+
+<div id="webcam-container"></div>
+
+<div class="box">
+  <p>AI PREDICTION</p>
+  <div id="prediction">Waiting...</div>
+</div>
+
+<div class="box">
+  <p id="confidence">Confidence: 0%</p>
+  <p id="status">System Ready</p>
+</div>
+
+<script>
+
+// MODEL FOLDER
+const MODEL_URL = "./";
+
+let model;
+let webcam;
+
+let lastCommand = "";
+let lastSent = "";
+let stableCount = 0;
+
+let running = false;
+
+// START CAMERA
+async function startAI() {
+
+  try {
+
+    document.getElementById("status").innerText =
+      "Loading AI Model...";
+
+    const modelURL = MODEL_URL + "model.json";
+    const metadataURL = MODEL_URL + "metadata.json";
+
+    model = await tmImage.load(
+      modelURL,
+      metadataURL
+    );
+
+    webcam = new tmImage.Webcam(280, 280, true);
+
+    await webcam.setup();
+    await webcam.play();
+
+    document.getElementById("webcam-container")
+      .appendChild(webcam.canvas);
+
+    running = true;
+
+    document.getElementById("status").innerText =
+      "Camera Started Successfully";
+
+    window.requestAnimationFrame(loop);
+
+  } catch(error) {
+
+    document.getElementById("status").innerText =
+      "Error: " + error.message;
+
+    console.error(error);
+  }
+}
+
+// AI LOOP
+async function loop() {
+
+  if (!running) return;
+
+  webcam.update();
+
+  await predict();
+
+  window.requestAnimationFrame(loop);
+}
+
+// IMAGE PREDICTION
+async function predict() {
+
+  const predictions =
+    await model.predict(webcam.canvas);
+
+  let best = predictions.reduce((a, b) =>
+    a.probability > b.probability ? a : b
+  );
+
+  let name = best.className.toLowerCase();
+  let confidence = best.probability;
+
+  document.getElementById("prediction").innerText =
+    best.className;
+
+  document.getElementById("confidence").innerText =
+    "Confidence: " + (confidence * 100).toFixed(1) + "%";
+
+  let command = "";
+
+  if (confidence >= 0.90) {
+
+    if (name.includes("motor")) {
+      command = "MOTOR";
+    }
+
+    else if (name.includes("hand")) {
+      command = "HAND";
+    }
+  }
+
+  // STABLE PREDICTION CHECK
+  if (command !== "" && command === lastCommand) {
+    stableCount++;
+  }
+
+  else {
+    lastCommand = command;
+    stableCount = command === "" ? 0 : 1;
+  }
+
+  // SEND COMMAND AFTER 3 PREDICTIONS
+  if (stableCount >= 3 && command !== lastSent) {
+
+    sendToMIT(command);
+
+    lastSent = command;
+
+    if (command === "MOTOR") {
+
+      document.getElementById("status").innerText =
+        "MOTOR DETECTED - LED ON";
+
+    }
+
+    else if (command === "HAND") {
+
+      document.getElementById("status").innerText =
+        "HAND DETECTED - LED OFF";
+
+    }
+  }
+
+  if (command === "") {
+    stableCount = 0;
+  }
+}
+
+// MIT APP INVENTOR COMMUNICATION
+function sendToMIT(command) {
+
+  if (
+    window.AppInventor &&
+    typeof window.AppInventor.setWebViewString === "function"
+  ) {
+
+    window.AppInventor.setWebViewString(command);
+
+  } else {
+
+    console.log("Command:", command);
+
+  }
+}
+
+</script>
+
+</body>
+</html>
