@@ -1,53 +1,80 @@
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
+
 <head>
+
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0">
 
 <title>AI Smart Automation</title>
 
-<!-- Teachable Machine Libraries -->
+<!-- TensorFlow -->
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+
+<!-- Teachable Machine -->
 <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
 
 <style>
+
+* {
+  box-sizing: border-box;
+}
+
 body {
+  margin: 0;
+  padding: 20px;
   background: #101827;
   color: white;
   font-family: Arial, sans-serif;
   text-align: center;
-  padding: 20px;
 }
 
 h1 {
   color: #00e5ff;
+  margin-top: 20px;
+}
+
+.subtitle {
+  color: #b0bec5;
 }
 
 button {
   background: #00c8ff;
-  color: black;
+  color: #101827;
   border: none;
   padding: 15px 30px;
   border-radius: 10px;
-  font-size: 18px;
-  margin: 15px;
+  font-size: 17px;
+  font-weight: bold;
+  margin: 20px 0;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+.camera-box {
+  margin: 15px auto;
+  width: 100%;
+  max-width: 320px;
 }
 
 canvas {
-  width: 280px;
-  max-width: 100%;
+  width: 100%;
   border: 3px solid #00e5ff;
   border-radius: 15px;
-  margin-top: 20px;
 }
 
-.box {
+.card {
   background: #263449;
-  padding: 15px;
-  margin: 15px auto;
+  padding: 18px;
   border-radius: 12px;
-  max-width: 320px;
+  margin: 15px auto;
+  max-width: 350px;
 }
 
 #prediction {
@@ -55,96 +82,276 @@ canvas {
   font-size: 25px;
   font-weight: bold;
 }
+
+#confidence {
+  color: #00e5ff;
+  font-size: 20px;
+}
+
+#status {
+  color: #ffd166;
+  font-size: 15px;
+  word-wrap: break-word;
+}
+
+#connection {
+  color: #b0bec5;
+}
+
 </style>
+
 </head>
 
 <body>
 
 <h1>AI SMART AUTOMATION</h1>
 
-<p>Motor and Hand Recognition</p>
+<p class="subtitle">
+Motor and Hand Image Recognition
+</p>
 
-<button onclick="startAI()">START CAMERA</button>
+<button id="startBtn" onclick="startAI()">
+START CAMERA
+</button>
 
-<div id="webcam-container"></div>
+<div class="camera-box" id="webcam-container">
+</div>
 
-<div class="box">
+<div class="card">
+
   <p>AI PREDICTION</p>
-  <div id="prediction">Waiting...</div>
+
+  <div id="prediction">
+  Waiting...
+  </div>
+
 </div>
 
-<div class="box">
-  <p id="confidence">Confidence: 0%</p>
-  <p id="status">System Ready</p>
+<div class="card">
+
+  <p>CONFIDENCE</p>
+
+  <div id="confidence">
+  0%
+  </div>
+
 </div>
+
+<div class="card">
+
+  <p>SYSTEM STATUS</p>
+
+  <div id="status">
+  System Ready
+  </div>
+
+  <p id="connection">
+  Waiting for AI recognition
+  </p>
+
+</div>
+
 
 <script>
 
-// MODEL FOLDER
+// =================================
+// MODEL CONFIGURATION
+// =================================
+
 const MODEL_URL = "./";
 
 let model;
 let webcam;
 
-let lastCommand = "";
-let lastSent = "";
-let stableCount = 0;
-
 let running = false;
 
-// START CAMERA
+let lastCommand = "";
+let lastSent = "";
+
+let stableCount = 0;
+
+
+// =================================
+// STATUS DISPLAY
+// =================================
+
+function showStatus(message) {
+
+  document.getElementById("status")
+    .innerText = message;
+
+}
+
+
+// =================================
+// ERROR HANDLING
+// =================================
+
+function showError(error) {
+
+  console.error("FULL ERROR:", error);
+
+  let errorName = error?.name || "Unknown Error";
+
+  let errorMessage =
+    error?.message || String(error);
+
+  showStatus(errorName + ": " + errorMessage);
+
+}
+
+
+// =================================
+// START AI CAMERA
+// =================================
+
 async function startAI() {
+
+  if (running) return;
+
+  document.getElementById("startBtn").disabled = true;
 
   try {
 
-    document.getElementById("status").innerText =
-      "Loading AI Model...";
+    showStatus("Checking Browser Support...");
 
-    const modelURL = MODEL_URL + "model.json";
-    const metadataURL = MODEL_URL + "metadata.json";
+    console.log("Secure Context:",
+      window.isSecureContext);
+
+    console.log("Camera API:",
+      navigator.mediaDevices?.getUserMedia);
+
+    // CHECK HTTPS
+
+    if (!window.isSecureContext) {
+
+      throw new Error(
+        "HTTPS required. Open GitHub Pages URL."
+      );
+
+    }
+
+    // CHECK CAMERA SUPPORT
+
+    if (!navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia) {
+
+      throw new Error(
+        "Camera API unavailable in this WebViewer."
+      );
+
+    }
+
+    // LOAD MODEL
+
+    showStatus("Loading Teachable Machine Model...");
 
     model = await tmImage.load(
-      modelURL,
-      metadataURL
+      MODEL_URL + "model.json",
+      MODEL_URL + "metadata.json"
     );
 
-    webcam = new tmImage.Webcam(280, 280, true);
+    console.log("Model Loaded Successfully");
+
+    // CAMERA PERMISSION TEST
+
+    showStatus("Requesting Camera Permission...");
+
+    const stream =
+      await navigator.mediaDevices.getUserMedia({
+
+        video: {
+          facingMode: "environment"
+        },
+
+        audio: false
+
+      });
+
+    // RELEASE TEST STREAM
+
+    stream.getTracks().forEach(track => track.stop());
+
+    // START TEACHABLE MACHINE CAMERA
+
+    webcam = new tmImage.Webcam(
+      280,
+      280,
+      true
+    );
 
     await webcam.setup();
+
     await webcam.play();
+
+    document.getElementById("webcam-container")
+      .innerHTML = "";
 
     document.getElementById("webcam-container")
       .appendChild(webcam.canvas);
 
     running = true;
 
-    document.getElementById("status").innerText =
-      "Camera Started Successfully";
+    showStatus("Camera Started Successfully");
+
+    document.getElementById("startBtn").innerText =
+      "CAMERA RUNNING";
+
+    document.getElementById("connection").innerText =
+      "AI Recognition Active";
 
     window.requestAnimationFrame(loop);
 
-  } catch(error) {
-
-    document.getElementById("status").innerText =
-      "Error: " + error.message;
-
-    console.error(error);
   }
+
+  catch(error) {
+
+    showError(error);
+
+    document.getElementById("startBtn").disabled = false;
+
+  }
+
 }
 
+
+// =================================
 // AI LOOP
+// =================================
+
 async function loop() {
 
   if (!running) return;
 
-  webcam.update();
+  try {
 
-  await predict();
+    webcam.update();
+
+    await predict();
+
+  }
+
+  catch(error) {
+
+    showError(error);
+
+    running = false;
+
+    document.getElementById("startBtn").disabled = false;
+
+    return;
+
+  }
 
   window.requestAnimationFrame(loop);
+
 }
 
-// IMAGE PREDICTION
+
+// =================================
+// IMAGE RECOGNITION
+// =================================
+
 async function predict() {
 
   const predictions =
@@ -154,40 +361,62 @@ async function predict() {
     a.probability > b.probability ? a : b
   );
 
-  let name = best.className.toLowerCase();
+  let className = best.className.toLowerCase();
+
   let confidence = best.probability;
 
   document.getElementById("prediction").innerText =
     best.className;
 
   document.getElementById("confidence").innerText =
-    "Confidence: " + (confidence * 100).toFixed(1) + "%";
+    (confidence * 100).toFixed(1) + "%";
+
 
   let command = "";
 
+
+  // CONFIDENCE THRESHOLD
+
   if (confidence >= 0.90) {
 
-    if (name.includes("motor")) {
+    if (className.includes("motor")) {
+
       command = "MOTOR";
+
     }
 
-    else if (name.includes("hand")) {
+    else if (className.includes("hand")) {
+
       command = "HAND";
+
     }
+
   }
 
+
   // STABLE PREDICTION CHECK
-  if (command !== "" && command === lastCommand) {
+
+  if (command !== "" &&
+      command === lastCommand) {
+
     stableCount++;
+
   }
 
   else {
+
     lastCommand = command;
+
     stableCount = command === "" ? 0 : 1;
+
   }
 
-  // SEND COMMAND AFTER 3 PREDICTIONS
-  if (stableCount >= 3 && command !== lastSent) {
+
+  // SEND AFTER 3 STABLE PREDICTIONS
+
+  if (stableCount >= 3 &&
+      command !== "" &&
+      command !== lastSent) {
 
     sendToMIT(command);
 
@@ -195,26 +424,35 @@ async function predict() {
 
     if (command === "MOTOR") {
 
-      document.getElementById("status").innerText =
-        "MOTOR DETECTED - LED ON";
+      showStatus("MOTOR DETECTED - LED ON");
 
     }
 
     else if (command === "HAND") {
 
-      document.getElementById("status").innerText =
-        "HAND DETECTED - LED OFF";
+      showStatus("HAND DETECTED - LED OFF");
 
     }
+
   }
+
 
   if (command === "") {
+
     stableCount = 0;
+
   }
+
 }
 
+
+// =================================
 // MIT APP INVENTOR COMMUNICATION
+// =================================
+
 function sendToMIT(command) {
+
+  console.log("AI COMMAND:", command);
 
   if (
     window.AppInventor &&
@@ -223,11 +461,18 @@ function sendToMIT(command) {
 
     window.AppInventor.setWebViewString(command);
 
-  } else {
-
-    console.log("Command:", command);
+    document.getElementById("connection").innerText =
+      "Command sent to MIT App: " + command;
 
   }
+
+  else {
+
+    document.getElementById("connection").innerText =
+      "Standalone Mode: " + command;
+
+  }
+
 }
 
 </script>
